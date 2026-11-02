@@ -71,7 +71,7 @@ CPMFindPackage(NAME libpqxx
 	
 CPMFindPackage(
 	NAME mcfp
-	GIT_REPOSITORY https://forge.hekkelman.net/maarten/mcfp.git
+	GIT_REPOSITORY https://codeberg.org/mlhekkelman/mcfp.git
 	GIT_TAG v1.4.2
 	VERSION 1.4.2
 	EXCLUDE_FROM_ALL YES
@@ -80,7 +80,7 @@ CPMFindPackage(
 
 CPMFindPackage(
 	NAME gxrio
-	GIT_REPOSITORY https://forge.hekkelman.net/maarten/gxrio.git
+	GIT_REPOSITORY https://codeberg.org/mlhekkelman/gxrio.git
 	GIT_TAG v1.2.0
 	VERSION 1.2.0
 	EXCLUDE_FROM_ALL YES
@@ -97,7 +97,7 @@ CPMFindPackage(NAME mailio
 	"MAILIO_BUILD_TESTS NO")
 
 CPMFindPackage(NAME zeep
-	GIT_REPOSITORY "https://forge.hekkelman.net/maarten/zeep.git"
+	GIT_REPOSITORY "https://codeberg.org/mlhekkelman/zeep.git"
 	GIT_TAG v8.4.0
 	EXCLUDE_FROM_ALL YES)
 
