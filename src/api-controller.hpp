@@ -29,7 +29,7 @@
 #include "run-service.hpp"
 #include "token-service.hpp"
 
-#include <zeep/http/controller.hpp>
+import zeep;
 
 // --------------------------------------------------------------------
 

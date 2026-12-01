@@ -34,7 +34,8 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
-#include <zeep/el/object.hpp>
+
+import zeep;
 
 class InvalidPDBIDError : public std::runtime_error
 {

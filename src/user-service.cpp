@@ -39,10 +39,12 @@
 #include <iostream>
 #include <mailio/message.hpp>
 #include <mailio/smtp.hpp>
-#include <mcfp/mcfp.hpp>
 #include <random>
+#include <regex>
 #include <stdexcept>
-#include <zeep/uri.hpp>
+
+import mcfp;
+import zeep;
 
 // --------------------------------------------------------------------
 

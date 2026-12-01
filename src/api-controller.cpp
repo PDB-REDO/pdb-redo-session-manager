@@ -28,11 +28,9 @@
 #include "token-service.hpp"
 
 #include <algorithm>
-#include <zeep/crypto.hpp>
-#include <zeep/http/status.hpp>
-#include <zeep/http/security.hpp>
-#include <zeep/http/status.hpp>
-#include <zeep/uri.hpp>
+#include <regex>
+
+import zeep;
 
 namespace fs = std::filesystem;
 
