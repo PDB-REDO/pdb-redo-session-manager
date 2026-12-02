@@ -46,6 +46,7 @@
 // import mcfp;
 #include <mcfp/mcfp.hpp>
 // import zeep;
+#include <zeep/crypto.hpp>
 #include <zeep/zeep.hpp>
 
 // --------------------------------------------------------------------
@@ -244,6 +245,8 @@ User UserService::getUser(const std::string &name) const
 User UserService::getUserForPasswordRequestToken(const std::string &token, const std::string &username)
 {
 	auto now = std::chrono::system_clock::now();
+
+	std::scoped_lock lock(m_mutex);
 
 	// Clean up old requests first
 	std::erase_if(m_reset_requests, [now](const ResetRequestEntry &e)
@@ -541,18 +544,22 @@ zeep::http::reply UserService::resetPassword(const User &user)
 {
 	auto now = std::chrono::system_clock::now();
 	auto &config = mcfp::config::instance();
-
-	// Clean up old requests first, and all older outstanding requests
-	std::erase_if(m_reset_requests, [now, name = user.name](const ResetRequestEntry &e)
-		{ return e.valid_until < now or e.name == name; });
-
+	
 	ResetRequestEntry reset_request{
 		.valid_until = now + std::chrono::minutes(15),
 		.name = user.name,
 		.secret = zeep::encode_base64url(zeep::random_hash())
 	};
 
-	m_reset_requests.emplace_back(reset_request);
+	{
+		std::scoped_lock lock(m_mutex);
+
+		// Clean up old requests first, and all older outstanding requests
+		std::erase_if(m_reset_requests, [now, name = user.name](const ResetRequestEntry &e)
+			{ return e.valid_until < now or e.name == name; });
+
+		m_reset_requests.emplace_back(reset_request);
+	}
 
 	std::string from = config.get_optional("smtp-from").value_or("pdb-redo@nki.nl");
 
@@ -958,7 +965,8 @@ zeep::http::reply UserHTMLController::post_change_pw(const zeep::http::scope &sc
 	{
 		zeep::log_manager::error_log()->info("Password changed for user {}", user.name);
 	
-		user.password = newPassword;
+		zeep::http::pbkdf2_sha512_password_encoder enc(kIterations, kKeyLength / 8);
+		user.password = enc.encode(newPassword);
 		userService.updateUser(user);
 
 		return create_redirect_for_request(scope.get_request());
