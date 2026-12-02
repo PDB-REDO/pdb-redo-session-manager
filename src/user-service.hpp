@@ -127,7 +127,6 @@ class UserService : public zeep::http::user_service
 
 	[[nodiscard]] User getUser(uint64_t id) const;
 	[[nodiscard]] User getUser(const std::string &name) const;
-	[[nodiscard]] User getUserByEmail(const std::string &email);
 	[[nodiscard]] User getUserForPasswordRequestToken(const std::string &token, const std::string &username);
 
 	[[nodiscard]] std::vector<User> getAllUsers() const;
