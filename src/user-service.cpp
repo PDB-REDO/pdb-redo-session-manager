@@ -246,7 +246,7 @@ User UserService::getUserForPasswordRequestToken(const std::string &token, const
 {
 	auto now = std::chrono::system_clock::now();
 
-	std::scoped_lock lock(m_reset_mutex);
+	std::unique_lock lock(m_reset_mutex);
 
 	// Clean up old requests first
 	std::erase_if(m_reset_requests, [now](const ResetRequestEntry &e)
@@ -258,6 +258,8 @@ User UserService::getUserForPasswordRequestToken(const std::string &token, const
 		{
 			std::erase_if(m_reset_requests, [username](const ResetRequestEntry &e)
 				{ return e.name == username; });
+
+			lock.unlock();
 
 			return getUser(username);
 		}
@@ -861,7 +863,7 @@ zeep::http::reply UserHTMLController::get_reset_pw(const zeep::http::scope &scop
 	return get_template_processor().create_reply_from_template("index", sub);
 }
 
-zeep::http::reply UserHTMLController::post_reset_pw(const zeep::http::scope &/* scope */, const std::string &username, const std::string &email)
+zeep::http::reply UserHTMLController::post_reset_pw(const zeep::http::scope &scope, const std::string &username, const std::string &email)
 {
 	zeep::log_manager::error_log()->info("Requesting reset password for user {}", username);
 
@@ -878,6 +880,14 @@ zeep::http::reply UserHTMLController::post_reset_pw(const zeep::http::scope &/* 
 	catch (const std::exception &ex)
 	{
 		zeep::log_manager::error_log()->info("Error in post reset password for {}: {}", username, ex.what());
+
+		zeep::http::scope sub(scope);
+		zeep::el::object msg{
+			{ "head", "Failed to reset password" },
+			{"description", "Resetting the password failed, please retry or contact the adminstrator if the error persists" }
+		};
+		sub.put("error", std::move(msg));
+		return get_template_processor().create_reply_from_template("error", sub);
 	}	
 
 	return zeep::http::reply::redirect("/");
@@ -903,7 +913,10 @@ zeep::http::reply UserHTMLController::post_reset_change_pw(const zeep::http::sco
 			userService.updateUser(user);
 
 			zeep::log_manager::error_log()->debug("Password reset for user {}", username);
-			return zeep::http::reply::redirect("/login");
+
+			auto reply = zeep::http::reply::redirect("/");
+			get_server()->get_security_context().add_authorization_headers(reply, userService.load_user(username));
+			return reply;
 		}
 
 		auto &req = scope.get_request();
