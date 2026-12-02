@@ -31,6 +31,7 @@
 #include <regex>
 
 // import zeep;
+#include <zeep/crypto.hpp>
 #include <zeep/zeep.hpp>
 
 namespace fs = std::filesystem;
@@ -180,7 +181,7 @@ bool APIRESTController_v2::handle_request(zeep::http::request &req, zeep::http::
 			auto keyString = "PDB-REDO" + token.secret;
 
 			auto key = zeep::hmac_sha256(date, keyString);
-			if (zeep::hmac_sha256(stringToSign, key) != signature)
+			if (not zeep::strings_match(zeep::hmac_sha256(stringToSign, key), signature))
 				throw zeep::http::unauthorized_exception();
 			
 			s_token_id = token.id;

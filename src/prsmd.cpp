@@ -59,7 +59,7 @@ class entry_class_expression_object : public zeep::http::expression_utility_obje
 
   protected:
 	[[nodiscard]] zeep::el::object evaluate(const zeep::http::scope
-												  & /*scope*/,
+												& /*scope*/,
 		const std::string &methodName,
 		const std::vector<zeep::el::object> &parameters) const override
 	{
@@ -156,7 +156,7 @@ class version_format_expression_object : public zeep::http::expression_utility_o
 
   protected:
 	[[nodiscard]] zeep::el::object evaluate(const zeep::http::scope
-												  & /*scope*/,
+												& /*scope*/,
 		const std::string &methodName,
 		const std::vector<zeep::el::object> &parameters) const override
 	{
@@ -645,8 +645,7 @@ zeep::http::reply RootController::handle_client_api_file(const zeep::http::scope
 	return reply;
 }
 
-zeep::http::reply RootController::nextUpdateRequest(const zeep::http::scope
-		& /*scope*/)
+zeep::http::reply RootController::nextUpdateRequest(const zeep::http::scope & /*scope*/)
 {
 	std::ostringstream os;
 

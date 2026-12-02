@@ -246,7 +246,7 @@ User UserService::getUserForPasswordRequestToken(const std::string &token, const
 {
 	auto now = std::chrono::system_clock::now();
 
-	std::scoped_lock lock(m_mutex);
+	std::scoped_lock lock(m_reset_mutex);
 
 	// Clean up old requests first
 	std::erase_if(m_reset_requests, [now](const ResetRequestEntry &e)
@@ -552,7 +552,7 @@ zeep::http::reply UserService::resetPassword(const User &user)
 	};
 
 	{
-		std::scoped_lock lock(m_mutex);
+		std::scoped_lock lock(m_reset_mutex);
 
 		// Clean up old requests first, and all older outstanding requests
 		std::erase_if(m_reset_requests, [now, name = user.name](const ResetRequestEntry &e)
@@ -577,7 +577,8 @@ zeep::http::reply UserService::resetPassword(const User &user)
 	{
 		auto i = line.find("^1");
 		if (i != std::string::npos)
-			line.replace(i, 2, std::format("{}/reset-password?token={}", config.get("context"), reset_request.secret));
+			line.replace(i, 2, std::format("{}/reset-password?token={}&user={}",
+			config.get("context"), reset_request.secret, user.name));
 		content << line << '\n';
 	}
 
@@ -705,7 +706,7 @@ UserHTMLController::UserHTMLController()
 	map_get("register", &UserHTMLController::get_register);
 	map_post("register", &UserHTMLController::post_register, "username", "institution", "email", "password", "password-2", "accept-gdpr");
 
-	map_get("reset-password", &UserHTMLController::get_reset_pw);
+	map_get("reset-password", &UserHTMLController::get_reset_pw, "token", "user");
 	map_post("reset-password", &UserHTMLController::post_reset_pw, "username", "email");
 	map_post("reset-change-password", &UserHTMLController::post_reset_change_pw,
 		"token", "username", "new-password", "new-password-2");
@@ -843,14 +844,16 @@ zeep::http::reply UserHTMLController::get_is_valid_password(const zeep::http::sc
 	return rep;
 }
 
-zeep::http::reply UserHTMLController::get_reset_pw(const zeep::http::scope &scope)
+zeep::http::reply UserHTMLController::get_reset_pw(const zeep::http::scope &scope, std::optional<std::string> token, std::optional<std::string> user)
 {
 	zeep::http::scope sub(scope);
 
-	if (auto token = scope.get_parameter("token"); token.has_value())
+	if (token)
 	{
 		sub.put("dialog", "reset-change");
 		sub.put("token", *token);
+		if (user)
+			sub.put("username", *user);
 		return get_template_processor().create_reply_from_template("index", sub);
 	}
 
@@ -863,12 +866,19 @@ zeep::http::reply UserHTMLController::post_reset_pw(const zeep::http::scope &/* 
 	zeep::log_manager::error_log()->info("Requesting reset password for user {}", username);
 
 	auto &userService = UserService::instance();
-	auto user = userService.getUser(username);
 
-	if (userService.isValidEmailForUser(user, email))
-		return userService.resetPassword(user);
-	else
- 		zeep::log_manager::error_log()->info("Request failed for {}, e-mail is not valid", username);
+	try {
+		auto user = userService.getUser(username);
+	
+		if (user.email == email)
+			return userService.resetPassword(user);
+		else
+			 zeep::log_manager::error_log()->info("Request failed for {}, e-mail is not valid", username);
+	}
+	catch (const std::exception &ex)
+	{
+		zeep::log_manager::error_log()->info("Error in post reset password for {}: {}", username, ex.what());
+	}	
 
 	return zeep::http::reply::redirect("/");
 }
@@ -884,10 +894,10 @@ zeep::http::reply UserHTMLController::post_reset_change_pw(const zeep::http::sco
 
 		bool newPWValid = isValidPassword(newPassword), newPWValid2 = newPassword == newPassword2;
 
-		auto user = userService.getUserForPasswordRequestToken(token, username);
-
 		if (newPWValid and newPWValid2)
 		{
+			auto user = userService.getUserForPasswordRequestToken(token, username);
+
 			zeep::http::pbkdf2_sha512_password_encoder enc(kIterations, kKeyLength / 8);
 			user.password = enc.encode(newPassword);
 			userService.updateUser(user);
@@ -901,7 +911,9 @@ zeep::http::reply UserHTMLController::post_reset_change_pw(const zeep::http::sco
 		auto uri = get_prefixless_path(req);
 
 		sub.put("baseuri", uri.string());
-		sub.put("dialog", "reset-password");
+		sub.put("dialog", "reset-change");
+		sub.put("token", token);
+		sub.put("username", username);
 
 		auto &tp = m_server->get_template_processor();
 
@@ -920,7 +932,7 @@ zeep::http::reply UserHTMLController::post_reset_change_pw(const zeep::http::sco
 
 		auto new_pw_field2 = doc.find_first("//input[@name='new-password-2']");
 		if (not newPWValid2)
-			new_pw_field2->set_attribute("class", new_pw_field->get_attribute("class") + " is-invalid");
+			new_pw_field2->set_attribute("class", new_pw_field2->get_attribute("class") + " is-invalid");
 
 		for (auto i_uri : doc.find("//input[@name='uri']"))
 			i_uri->set_attribute("value", uri.string());
@@ -1000,7 +1012,7 @@ zeep::http::reply UserHTMLController::post_change_pw(const zeep::http::scope &sc
 
 	auto new_pw_field2 = doc.find_first("//input[@name='new-password-2']");
 	if (not newPWValid2)
-		new_pw_field2->set_attribute("class", new_pw_field->get_attribute("class") + " is-invalid");
+		new_pw_field2->set_attribute("class", new_pw_field2->get_attribute("class") + " is-invalid");
 
 	for (auto i_uri : doc.find("//input[@name='uri']"))
 		i_uri->set_attribute("value", uri.string());

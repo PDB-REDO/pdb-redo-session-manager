@@ -159,6 +159,7 @@ class UserService : public zeep::http::user_service
 		std::string secret;
 	};
 
+	std::mutex m_reset_mutex;
 	std::vector<ResetRequestEntry> m_reset_requests;
 
 	static std::unique_ptr<UserService> s_instance;
@@ -180,7 +181,7 @@ class UserHTMLController : public zeep::http::login_controller
 
 	zeep::http::reply get_is_valid_password(const zeep::http::scope &scope, const std::string &password);
 
-	zeep::http::reply get_reset_pw(const zeep::http::scope &scope);
+	zeep::http::reply get_reset_pw(const zeep::http::scope &scope, std::optional<std::string> token, std::optional<std::string> user);
 	zeep::http::reply post_reset_pw(const zeep::http::scope &scope, const std::string &username, const std::string &email);
 	zeep::http::reply post_reset_change_pw(const zeep::http::scope &scope, const std::string &token,
 		const std::string &username, const std::string &newPassword, const std::string &newPassword2);
