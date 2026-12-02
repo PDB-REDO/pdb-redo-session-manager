@@ -40,8 +40,11 @@
 #include <tuple>
 #include <utility>
 
-import mcfp;
-import zeep;
+// import mcfp;
+#include <mcfp/mcfp.hpp>
+// import zeep;
+#include <zeep/logger.hpp>
+#include <zeep/zeep.hpp>
 
 namespace fs = std::filesystem;
 
@@ -1118,6 +1121,7 @@ int main(int argc, char *const argv[])
 			mcfp::make_option<std::string>("smtp-password", "password of SMTP server used for resetting password"),
 			mcfp::make_option<std::string>("smtp-host", "host of SMTP server used for resetting password"),
 			mcfp::make_option<uint16_t>("smtp-port", "port of SMTP server used for resetting password"),
+			mcfp::make_option<std::string>("smtp-from", "pdb-redo@nki.nl", "The from in the reset password mails"),
 
 			mcfp::make_option<std::string>("ebi-coord-template", "https://www.ebi.ac.uk/pdbe/entry-files/download/pdb${id}.ent", "Link template for coord file at the EBI"),
 			mcfp::make_option<std::string>("ebi-sf-template", "https://www.ebi.ac.uk/pdbe/entry-files/download/r${id}sf.ent", "Link template for sf file at the EBI"),
@@ -1233,13 +1237,18 @@ Command should be either:
 			s->set_access_control(access_control);
 	
 			if (not context.empty())
+			{
 				s->set_context_path(context);
+				s->set_log_forwarded(true);
+			}
 
 			s->add_error_handler(new prsm_db_error_handler());
 			s->add_error_handler(new pdb_entry_error_handler());
 
 #ifndef NDEBUG
 			s->set_template_processor(new zeep::http::file_based_html_template_processor("docroot"));
+
+			zeep::log_manager::error_log()->set_log_level(zeep::log_level_type::debug);
 #else
 			s->set_template_processor(new zeep::http::rsrc_based_html_template_processor());
 #endif

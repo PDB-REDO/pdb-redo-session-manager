@@ -26,7 +26,9 @@
 
 #pragma once
 
-#include "user-service.hpp"
+#include "types.hpp"
+
+#include <pqxx/pqxx>
 
 #include <cstdint>
 #include <filesystem>
@@ -35,7 +37,12 @@
 #include <string>
 #include <vector>
 
-import zeep;
+// import zeem;
+#include <zeem/zeem.hpp>
+// import zeep;
+#include <zeep/zeep.hpp>
+
+struct User;
 
 class InvalidPDBIDError : public std::runtime_error
 {

@@ -39,7 +39,8 @@
 #include <stdexcept>
 #include <system_error>
 
-import zeep;
+// import zeep;
+#include <zeep/zeep.hpp>
 
 namespace fs = std::filesystem;
 

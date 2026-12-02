@@ -29,7 +29,8 @@
 #include "run-service.hpp"
 #include "token-service.hpp"
 
-import zeep;
+// import zeep;
+#include <zeep/zeep.hpp>
 
 // --------------------------------------------------------------------
 

@@ -25,6 +25,7 @@
  */
 
 #include "data-service.hpp"
+#include "user-service.hpp"
 
 #include "prsm-db-connection.hpp"
 #include "zip-support.hpp"
@@ -33,8 +34,10 @@
 #include <iostream>
 #include <mutex>
 
-import mcfp;
-import zeep;
+// import mcfp;
+#include <mcfp/mcfp.hpp>
+// import zeep;
+#include <zeep/zeep.hpp>
 
 namespace fs = std::filesystem;
 

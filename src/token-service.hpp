@@ -31,8 +31,10 @@
 #include <condition_variable>
 #include <thread>
 
-import zeem;
-import zeep;
+// import zeem;
+#include <zeem/zeem.hpp>
+// import zeep;
+#include <zeep/zeep.hpp>
 
 struct Token
 {

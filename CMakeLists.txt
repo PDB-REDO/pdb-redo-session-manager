@@ -65,8 +65,8 @@ find_package(Boost 1.74 REQUIRED)
 
 CPMFindPackage(NAME libpqxx
     GIT_REPOSITORY https://github.com/jtv/libpqxx.git
-    GIT_TAG 7.10.1
-	VERSION 7.10.1
+    GIT_TAG 7.10
+	VERSION 7.10
     EXCLUDE_FROM_ALL YES)
 	
 CPMFindPackage(
@@ -158,7 +158,7 @@ mrc_target_resources(prsmd
 
 target_compile_definitions(prsmd PUBLIC WEBAPP_USES_RESOURCES=1)
 target_include_directories(prsmd PRIVATE ${CMAKE_SOURCE_DIR}/include ${CMAKE_BINARY_DIR})
-target_link_libraries(prsmd mailio::mailio zeep::zeep-module LibArchive::LibArchive mcfp::mcfp-module gxrio::gxrio libpqxx::pqxx)
+target_link_libraries(prsmd mailio::mailio zeep::zeep LibArchive::LibArchive mcfp::mcfp gxrio::gxrio libpqxx::pqxx)
 
 install(TARGETS prsmd DESTINATION ${CMAKE_INSTALL_SBINDIR})
 

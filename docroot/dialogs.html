@@ -178,7 +178,8 @@
 						</div>
 
 						<div class="form-check mt-2">
-							<input class="form-check-input" type="checkbox" name="accept-gdpr" value="accept" id="accept-gdpr" />
+							<input class="form-check-input" type="checkbox" name="accept-gdpr" value="accept"
+								id="accept-gdpr" />
 							<label class="form-check-label" for="accept-gdpr">
 								I accept the <a z2:href="@{/privacy-policy}" target="_blank">privacy policy</a>
 							</label>
@@ -237,6 +238,62 @@
 							<div class="col-md-8">
 								<input class="form-control" id="new-password-2" maxlength="254" name="new-password-2"
 									type="password" required="required" />
+								<div class="invalid-feedback">
+									Passwords are not the same
+								</div>
+							</div>
+						</div>
+
+					</form>
+				</div>
+
+				<div class="modal-footer">
+					<button type="submit" form="change-form" class="btn btn-primary col-md-2 ms-auto">Submit</button>
+				</div>
+			</div>
+		</div>
+	</div>
+
+	<div data-name="reset-change" class="modal" z2:fragment="reset-change" tabindex="-1">
+		<div class="modal-dialog">
+			<div class="modal-content">
+				<div class="modal-header">
+					<h5 class="modal-title" id="id_dialog_label">Change password</h5>
+					<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+				</div>
+
+				<div class="modal-body">
+
+					<form id="change-form" z2:action="@{/reset-change-password}" method="post" class="form-group">
+
+						<input type="hidden" name="token" z2:value="${token}" />
+
+						<div class="form-group">
+							<label for="username" class="col-md-4 control-label text-truncate">User name</label>
+							<div class="col-md-8">
+								<input class="form-control" id="username" maxlength="254" name="username"
+									placeholder="User name" type="text" required="required" />
+							</div>
+						</div>
+
+
+						<div class="form-group">
+							<label for="new-password" class="col-md-4 control-label text-truncate">New Password</label>
+							<div class="col-md-8">
+								<input class="form-control" id="new-password" maxlength="254" name="new-password"
+									type="password" required="required" autocomplete="off" />
+								<div class="invalid-feedback">
+									Invalid password or password too weak
+								</div>
+							</div>
+						</div>
+
+						<div class="form-group">
+							<label for="new-password-2" class="col-md-4 control-label text-truncate">Re-enter
+								Password</label>
+							<div class="col-md-8">
+								<input class="form-control" id="new-password-2" maxlength="254" name="new-password-2"
+									type="password" required="required" autocomplete="off" />
 								<div class="invalid-feedback">
 									Passwords are not the same
 								</div>
@@ -331,10 +388,11 @@
 				<div class="modal-body">
 
 					<form id="update-form" method="post" class="form-group">
-						<input type="hidden" name="reqid" z2:value="${reqid}"/>
-						<input type="hidden" name="cburl" z2:value="${cburl}"/>
+						<input type="hidden" name="reqid" z2:value="${reqid}" />
+						<input type="hidden" name="cburl" z2:value="${cburl}" />
 
-						<p>A request was made from CCP4 to provide an access token. Are you sure you want to give CCP4 access to your job results?</p>
+						<p>A request was made from CCP4 to provide an access token. Are you sure you want to give CCP4
+							access to your job results?</p>
 					</form>
 				</div>
 
