@@ -23,6 +23,11 @@
 
 	<div class="container site-content">
 
+		<div z2:if="${#request.getParameter('reset-pw')}" class="alert alert-info" z2:text="${message}">
+			If you entered a valid username / e-mail combination, a link will have been sent to this
+			e-mail address which you can use to reset your password.
+		</div>
+
 		<article>
 			<h2>PDB-REDO: updated and optimised crystallographic structures</h2>
 

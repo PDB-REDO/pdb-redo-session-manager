@@ -1106,7 +1106,6 @@ int main(int argc, char *const argv[])
 			mcfp::make_option<std::string>("address", "0.0.0.0", "External address"),
 			mcfp::make_option<uint16_t>("port", 10339, "Port to listen to"),
 			mcfp::make_option<std::string>("context", "The outside base url for this service"),
-			mcfp::make_option<std::string>("allow-origin", "*", "The value for the CORS header Access-Control-Allow-Origin"),
 			mcfp::make_option<std::string>("user,u", "User to run the daemon"),
 			mcfp::make_option<std::string>("db-host", "Database host"),
 			mcfp::make_option<std::string>("db-port", "Database port"),

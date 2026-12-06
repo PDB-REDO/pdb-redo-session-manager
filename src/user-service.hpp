@@ -123,7 +123,7 @@ class UserService : public zeep::http::user_service
 
 	// To reset a password
 	// void sendNewPassword(const std::string &username, const std::string &email);
-	zeep::http::reply resetPassword(const User &user);
+	void resetPassword(const User &user);
 
 	[[nodiscard]] User getUser(uint64_t id) const;
 	[[nodiscard]] User getUser(const std::string &name) const;

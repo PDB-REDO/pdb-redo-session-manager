@@ -34,6 +34,7 @@
 #include <algorithm>
 #include <boost/asio/deadline_timer.hpp>
 #include <cassert>
+#include <exception>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -458,91 +459,7 @@ bool UserService::isValidEmailForUser(const User &user, const std::string &email
 	return result;
 }
 
-// void UserService::sendNewPassword(const std::string &username, const std::string &email)
-// {
-// 	std::cerr << "Request reset password for " << email << '\n';
-
-// 	try
-// 	{
-// 		User user = getUser(username);
-
-// 		if (user.email != email)
-// 			throw std::runtime_error("Username and e-mail address do not match");
-
-// 		std::string newPassword = generatePassword();
-
-// 		zeep::http::pbkdf2_sha256_password_encoder enc(kIterations, kKeyLength / 8);
-// 		std::string newPasswordHash = enc.encode(newPassword);
-
-// 		std::cerr << "Reset password for " << email << " to " << newPasswordHash << '\n';
-
-// 		// --------------------------------------------------------------------
-
-// 		pqxx::transaction tx(prsm_db_connection::instance());
-// 		tx.exec(
-// 			R"(UPDATE redo.user
-// 				SET password = )" +
-// 			tx.quote(newPasswordHash) + R"(
-// 				WHERE name = )" +
-// 			tx.quote(username))
-// 			.no_rows();
-
-// 		// --------------------------------------------------------------------
-
-// 		mailio::message msg;
-
-// 		msg.add_from(mailio::mail_address("PDB-REDO User Management Service", "pdb-redo@nki.nl"));
-// 		msg.add_recipient(mailio::mail_address("PDB-REDO user", email));
-// 		msg.subject("New password for PDB-REDO");
-
-// 		std::ostringstream content;
-
-// 		mrsrc::istream is("reset-password-mail.txt");
-
-// 		std::string line;
-// 		while (std::getline(is, line))
-// 		{
-// 			auto i = line.find("^1");
-// 			if (i != std::string::npos)
-// 				line.replace(i, 2, newPassword);
-// 			content << line << '\n';
-// 		}
-
-// 		msg.content(content.str());
-// 		msg.content_type(mailio::mime::media_type_t::TEXT, "plain", "utf-8");
-// 		msg.content_transfer_encoding(mailio::mime::content_transfer_encoding_t::BINARY);
-
-// 		// Fetch the smtp info
-// 		auto &config = mcfp::config::instance();
-
-// 		std::string smtp_user, smtp_password;
-
-// 		if (config.has("smtp-user"))
-// 			smtp_user = config.get("smtp-user");
-
-// 		if (config.has("smtp-password"))
-// 			smtp_password = config.get("smtp-password");
-
-// 		auto smtp_host = config.get("smtp-host");
-// 		auto smtp_port = config.get<uint16_t>("smtp-port");
-
-// 		mailio::smtp conn(smtp_host, smtp_port);
-// 		conn.authenticate(smtp_user, smtp_password,
-// 			smtp_user.empty() ? mailio::smtp::auth_method_t::NONE : mailio::smtp::auth_method_t::LOGIN);
-// 		conn.submit(msg);
-
-// 		// --------------------------------------------------------------------
-// 		// Sending the new password succeeded
-
-// 		tx.commit();
-// 	}
-// 	catch (const std::exception &ex)
-// 	{
-// 		std::cerr << "Sending new password failed: " << ex.what() << '\n';
-// 	}
-// }
-
-zeep::http::reply UserService::resetPassword(const User &user)
+void UserService::resetPassword(const User &user)
 {
 	auto now = std::chrono::system_clock::now();
 	auto &config = mcfp::config::instance();
@@ -579,8 +496,8 @@ zeep::http::reply UserService::resetPassword(const User &user)
 	{
 		auto i = line.find("^1");
 		if (i != std::string::npos)
-			line.replace(i, 2, std::format("{}/reset-password?token={}&user={}",
-			config.get("context"), reset_request.secret, user.name));
+			line.replace(i, 2, std::format("{}/reset-password?token={}",
+			config.get("context"), reset_request.secret));
 		content << line << '\n';
 	}
 
@@ -607,8 +524,6 @@ zeep::http::reply UserService::resetPassword(const User &user)
 	conn.submit(msg);
 
 	zeep::log_manager::error_log()->debug("E-mail with password reset link sent to user {}", user.name);
-
-	return zeep::http::reply::redirect("/");
 }
 
 std::string UserService::generatePassword() const
@@ -873,9 +788,22 @@ zeep::http::reply UserHTMLController::post_reset_pw(const zeep::http::scope &sco
 		auto user = userService.getUser(username);
 	
 		if (user.email == email)
-			return userService.resetPassword(user);
+		{
+			std::jthread t([&userService, user]
+			{
+				try
+				{
+					userService.resetPassword(user);
+				}
+				catch (const std::exception &ex)
+				{
+					zeep::log_manager::error_log()->info("Error in post reset password for {}: {}", user.name, ex.what());
+				}
+			});
+			t.detach();
+		}
 		else
-			 zeep::log_manager::error_log()->info("Request failed for {}, e-mail is not valid", username);
+			zeep::log_manager::error_log()->info("Reset failed, invalid e-mail for user {}", username);
 	}
 	catch (const std::exception &ex)
 	{
@@ -890,7 +818,7 @@ zeep::http::reply UserHTMLController::post_reset_pw(const zeep::http::scope &sco
 		return get_template_processor().create_reply_from_template("error", sub);
 	}	
 
-	return zeep::http::reply::redirect("/");
+	return zeep::http::reply::redirect("/?reset-pw");
 }
 
 zeep::http::reply UserHTMLController::post_reset_change_pw(const zeep::http::scope &scope, const std::string &token,
