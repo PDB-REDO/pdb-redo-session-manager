@@ -1206,13 +1206,7 @@ Command should be either:
 			std::cerr << "starting with created secret " << secret << '\n';
 		}
 
-		std::string context;
-		if (config.has("context"))
-			context = config.get<std::string>("context");
-
-		std::string allow_origin = config.get("allow-origin");
-
-		zeep::http::daemon server([secret, context, allow_origin, &config]()
+		zeep::http::daemon server([secret, &config]()
 			{
 			auto sc = new zeep::http::security_context(secret, UserService::instance());
 			sc->add_rule("/admin", { "ADMIN" });
@@ -1230,15 +1224,17 @@ Command should be either:
 
 			auto s = new zeep::http::server(sc);
 
-			auto access_control = new zeep::http::access_control(allow_origin, true);
-			access_control->add_allowed_header("X-PDB-REDO-Date");
-			access_control->add_allowed_header("Authorization");
-			s->set_access_control(access_control);
-	
-			if (not context.empty())
+			if (auto context = config.get_optional("context"); context.has_value())
 			{
-				s->set_context_path(context);
+				s->set_context_path(*context);
 				s->set_log_forwarded(true);
+
+				auto *cors = new zeep::http::access_control(*context, true);
+				cors->add_allowed_header("X-PDB-REDO-Date");
+				cors->add_allowed_header("Authorization");
+				cors->set_max_age(std::chrono::hours{ 1 });
+
+				s->set_access_control(cors);
 			}
 
 			s->add_error_handler(new prsm_db_error_handler());
