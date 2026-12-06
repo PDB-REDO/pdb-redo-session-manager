@@ -34,20 +34,24 @@
 #include <algorithm>
 #include <boost/asio/deadline_timer.hpp>
 #include <cassert>
+#include <condition_variable>
 #include <exception>
 #include <filesystem>
 #include <fstream>
-#include <iostream>
 #include <mailio/message.hpp>
 #include <mailio/smtp.hpp>
-#include <random>
+#include <memory>
+#include <mutex>
 #include <regex>
 #include <stdexcept>
+#include <thread>
 
 // import mcfp;
 #include <mcfp/mcfp.hpp>
 // import zeep;
 #include <zeep/crypto.hpp>
+#include <zeep/logger.hpp>
+#include <zeep/unicode-support.hpp>
 #include <zeep/zeep.hpp>
 
 // --------------------------------------------------------------------
@@ -209,6 +213,18 @@ UserService::UserService(const std::string &admins)
 		i = j + 1;
 		j = admins.find_first_of(",; ", i);
 	}
+
+	m_reset_pw_thread = std::jthread([this](std::stop_token stop_token)
+		{ resetPWThread(stop_token); });
+}
+
+UserService::~UserService()
+{
+	m_reset_pw_thread.request_stop();
+	m_reset_pw_available.notify_one();
+
+	if (m_reset_pw_thread.joinable())
+		m_reset_pw_thread.join();
 }
 
 void UserService::init(const std::string &admins)
@@ -485,7 +501,7 @@ void UserService::resetPassword(const User &user)
 	mailio::message msg;
 	msg.add_from(mailio::mail_address("PDB-REDO User Management Service", from));
 	msg.add_recipient(mailio::mail_address("PDB-REDO user", user.email));
-	msg.subject("New password for PDB-REDO");
+	msg.subject("Password reset link for PDB-REDO");
 
 	std::ostringstream content;
 
@@ -496,9 +512,9 @@ void UserService::resetPassword(const User &user)
 	{
 		auto i = line.find("^1");
 		if (i != std::string::npos)
-			line.replace(i, 2, std::format("{}/reset-password?token={}",
-			config.get("context"), reset_request.secret));
-		content << line << '\n';
+			line.replace(i, 2, std::format("{}/reset-password?token={}&user={}",
+			config.get("context"), reset_request.secret, user.name));
+		content << line << "\r\n";
 	}
 
 	msg.content(content.str());
@@ -526,93 +542,42 @@ void UserService::resetPassword(const User &user)
 	zeep::log_manager::error_log()->debug("E-mail with password reset link sent to user {}", user.name);
 }
 
-std::string UserService::generatePassword() const
+void UserService::resetPWThread(std::stop_token stop_token)
 {
-	const bool
-		includeDigits = true,
-		includeSymbols = true,
-		includeCapitals = true,
-		noAmbiguous = true;
-	const int length = 10;
-
-	std::random_device rng;
-
-	std::string result;
-
-	bool vowel = rng();
-	bool wasVowel = false, hasDigits = false, hasSymbols = false, hasCapitals = false;
-
 	for (;;)
 	{
-		if (result.length() >= length)
-		{
-			if (result.length() > length or
-				includeDigits != hasDigits or
-				includeSymbols != hasSymbols or
-				includeCapitals != hasCapitals)
-			{
-				result.clear();
-				hasDigits = hasSymbols = hasCapitals = false;
-				continue;
-			}
-
+		if (stop_token.stop_requested())
 			break;
-		}
 
-		std::string s;
-		if (vowel)
+		std::unique_lock lock(m_reset_mutex);
+		m_reset_pw_available.wait(lock, stop_token,[&]{ return not m_reset_pw_queue.empty(); });
+
+		if (stop_token.stop_requested())
+			break;
+
+		auto user = std::move(m_reset_pw_queue.front());
+		m_reset_pw_queue.pop_front();
+
+		if (not user)
+			break;
+
+		try
 		{
-			do
-				s = kVowels[rng() % kVowels.size()];
-			while (wasVowel and s.length() > 1);
+			lock.unlock();
+			resetPassword(*user);
 		}
-		else
-			s = kConsonants[rng() % kConsonants.size()];
-
-		if (s.length() + result.length() > length)
-			continue;
-
-		if (noAmbiguous and kAmbiguous.count(s))
-			continue;
-
-		if (includeCapitals and (result.length() == s.length() or vowel == false) and (rng() % 10) < 2)
+		catch (const std::exception &ex)
 		{
-			for (auto &ch : s)
-				ch = std::toupper(ch);
-			hasCapitals = true;
-		}
-		result += s;
-
-		if (vowel and (wasVowel or s.length() > 1 or (rng() % 10) > 3))
-		{
-			vowel = false;
-			wasVowel = true;
-		}
-		else
-		{
-			wasVowel = vowel;
-			vowel = true;
-		}
-
-		if (hasDigits == false and includeDigits and (rng() % 10) < 3)
-		{
-			std::string ch;
-			do
-				ch = (rng() % 10) + '0';
-			while (noAmbiguous and kAmbiguous.count(ch));
-
-			result += ch;
-			hasDigits = true;
-		}
-		else if (hasSymbols == false and includeSymbols and (rng() % 10) < 2)
-		{
-
-			result += kSymbols[rng() % kSymbols.size()];
-			hasSymbols = true;
+			zeep::log_manager::error_log()->info("Failed to reset password for user {}: {}", user->name, ex.what());
 		}
 	}
+}
 
-	return result;
+void UserService::postResetPassword(const User &user)
+{
+	std::unique_lock lock(m_reset_mutex);
+	m_reset_pw_queue.emplace_back(std::make_unique<User>(user));
+	m_reset_pw_available.notify_one();
 }
 
 // --------------------------------------------------------------------
@@ -778,44 +743,26 @@ zeep::http::reply UserHTMLController::get_reset_pw(const zeep::http::scope &scop
 	return get_template_processor().create_reply_from_template("index", sub);
 }
 
-zeep::http::reply UserHTMLController::post_reset_pw(const zeep::http::scope &scope, const std::string &username, const std::string &email)
+zeep::http::reply UserHTMLController::post_reset_pw(const zeep::http::scope &scope, const std::string &username, std::string email)
 {
 	zeep::log_manager::error_log()->info("Requesting reset password for user {}", username);
 
 	auto &userService = UserService::instance();
 
-	try {
+	try
+	{
 		auto user = userService.getUser(username);
 	
-		if (user.email == email)
-		{
-			std::jthread t([&userService, user]
-			{
-				try
-				{
-					userService.resetPassword(user);
-				}
-				catch (const std::exception &ex)
-				{
-					zeep::log_manager::error_log()->info("Error in post reset password for {}: {}", user.name, ex.what());
-				}
-			});
-			t.detach();
-		}
+		zeep::trim(email);
+
+		if (zeep::iequals(user.email, email))
+			userService.postResetPassword(user);
 		else
 			zeep::log_manager::error_log()->info("Reset failed, invalid e-mail for user {}", username);
 	}
 	catch (const std::exception &ex)
 	{
 		zeep::log_manager::error_log()->info("Error in post reset password for {}: {}", username, ex.what());
-
-		zeep::http::scope sub(scope);
-		zeep::el::object msg{
-			{ "head", "Failed to reset password" },
-			{"description", "Resetting the password failed, please retry or contact the adminstrator if the error persists" }
-		};
-		sub.put("error", std::move(msg));
-		return get_template_processor().create_reply_from_template("error", sub);
 	}	
 
 	return zeep::http::reply::redirect("/?reset-pw");
