@@ -213,9 +213,6 @@ UserService::UserService(const std::string &admins)
 		i = j + 1;
 		j = admins.find_first_of(",; ", i);
 	}
-
-	m_reset_pw_thread = std::jthread([this](std::stop_token stop_token)
-		{ resetPWThread(stop_token); });
 }
 
 UserService::~UserService()
@@ -539,7 +536,7 @@ void UserService::resetPassword(const User &user)
 		smtp_user.empty() ? mailio::smtp::auth_method_t::NONE : mailio::smtp::auth_method_t::LOGIN);
 	conn.submit(msg);
 
-	zeep::log_manager::error_log()->debug("E-mail with password reset link sent to user {}", user.name);
+	zeep::log_manager::error_log()->info("E-mail with password reset link sent to user {}", user.name);
 }
 
 void UserService::resetPWThread(std::stop_token stop_token)
@@ -575,6 +572,13 @@ void UserService::resetPWThread(std::stop_token stop_token)
 
 void UserService::postResetPassword(const User &user)
 {
+	// Start thread, if needed
+	if (m_reset_pw_thread.get_id() == std::jthread::id())
+	{
+		m_reset_pw_thread = std::jthread([this](std::stop_token stop_token)
+			{ resetPWThread(stop_token); });
+	}
+
 	std::unique_lock lock(m_reset_mutex);
 	m_reset_pw_queue.emplace_back(std::make_unique<User>(user));
 	m_reset_pw_available.notify_one();
@@ -787,7 +791,7 @@ zeep::http::reply UserHTMLController::post_reset_change_pw(const zeep::http::sco
 			user.password = enc.encode(newPassword);
 			userService.updateUser(user);
 
-			zeep::log_manager::error_log()->debug("Password reset for user {}", username);
+			zeep::log_manager::error_log()->info("Password reset for user {}", username);
 
 			auto reply = zeep::http::reply::redirect("/");
 			get_server()->get_security_context().add_authorization_headers(reply, userService.load_user(username));
@@ -931,7 +935,7 @@ zeep::http::reply UserHTMLController::post_update_info(const zeep::http::scope &
 
 	if (institutionValid and emailValid)
 	{
-		zeep::log_manager::error_log()->debug("Info change for user {}", user.name);
+		zeep::log_manager::error_log()->info("Info change for user {}", user.name);
 
 		user.name.clear();
 		user.institution = institution;
