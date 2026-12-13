@@ -23,6 +23,11 @@
 
 	<div class="container site-content">
 
+		<div z2:if="${#request.getParameter('reset-pw')}" class="alert alert-info" z2:text="${message}">
+			If you entered a valid username / e-mail combination, a link will have been sent to this
+			e-mail address which you can use to reset your password.
+		</div>
+
 		<article>
 			<h2>PDB-REDO: updated and optimised crystallographic structures</h2>
 
@@ -81,6 +86,7 @@
 		<div z2:case="login" z2:replace="~{dialogs::login}"></div>
 		<div z2:case="register" z2:replace="~{dialogs::register}"></div>
 		<div z2:case="reset" z2:replace="~{dialogs::reset}"></div>
+		<div z2:case="reset-change" z2:replace="~{dialogs::reset-change}"></div>
 		<div z2:case="change" z2:replace="~{dialogs::change}"></div>
 		<div z2:case="update" z2:replace="~{dialogs::update}"></div>
 		<div z2:case="delete" z2:replace="~{dialogs::delete}"></div>

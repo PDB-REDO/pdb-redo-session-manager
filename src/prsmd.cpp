@@ -35,18 +35,15 @@
 #include <charconv>
 #include <iostream>
 #include <iterator>
-#include <mcfp/mcfp.hpp>
 #include <pqxx/pqxx>
 #include <system_error>
-#include <tuple>
 #include <utility>
-#include <zeep/crypto.hpp>
-#include <zeep/http/daemon.hpp>
-#include <zeep/http/html-controller.hpp>
-#include <zeep/http/login-controller.hpp>
-#include <zeep/http/security.hpp>
-#include <zeep/http/status.hpp>
-#include <zeep/uri.hpp>
+
+// import mcfp;
+#include <mcfp/mcfp.hpp>
+// import zeep;
+#include <zeep/logger.hpp>
+#include <zeep/zeep.hpp>
 
 namespace fs = std::filesystem;
 
@@ -60,12 +57,12 @@ class entry_class_expression_object : public zeep::http::expression_utility_obje
 	static constexpr const char *name() { return "entry"; }
 
   protected:
-	[[nodiscard]] zeep::http::object evaluate(const zeep::http::scope
-												  & /*scope*/,
+	[[nodiscard]] zeep::el::object evaluate(const zeep::http::scope
+												& /*scope*/,
 		const std::string &methodName,
-		const std::vector<zeep::http::object> &parameters) const override
+		const std::vector<zeep::el::object> &parameters) const override
 	{
-		zeep::http::object result;
+		zeep::el::object result;
 
 		try
 		{
@@ -157,12 +154,12 @@ class version_format_expression_object : public zeep::http::expression_utility_o
 	static constexpr const char *name() { return "version"; }
 
   protected:
-	[[nodiscard]] zeep::http::object evaluate(const zeep::http::scope
-												  & /*scope*/,
+	[[nodiscard]] zeep::el::object evaluate(const zeep::http::scope
+												& /*scope*/,
 		const std::string &methodName,
-		const std::vector<zeep::http::object> &parameters) const override
+		const std::vector<zeep::el::object> &parameters) const override
 	{
-		zeep::http::object result;
+		zeep::el::object result;
 
 		try
 		{
@@ -492,7 +489,7 @@ class JobController : public zeep::http::html_controller
 
 		if (r.status == RunStatus::ENDED)
 		{
-			auto entry = create_entry_data(r, "/job/output/" + std::to_string(job_id));
+			auto entry = create_entry_data(r, (get_context() / "job" / "output" / std::to_string(job_id)).string());
 
 			zeep::http::scope sub(scope);
 			sub.put("entry", entry);
@@ -516,7 +513,7 @@ class JobController : public zeep::http::html_controller
 		auto credentials = scope.get_credentials();
 		auto r = RunService::instance().getRun(credentials["username"].get<std::string>(), job_id);
 
-		auto entry = create_entry_data(r, "/job/output/" + std::to_string(job_id));
+		auto entry = create_entry_data(r, (get_context() / "job" / "output" / std::to_string(job_id)).string());
 
 		zeep::http::scope sub(scope);
 		sub.put("entry", entry);
@@ -647,8 +644,7 @@ zeep::http::reply RootController::handle_client_api_file(const zeep::http::scope
 	return reply;
 }
 
-zeep::http::reply RootController::nextUpdateRequest(const zeep::http::scope
-		& /*scope*/)
+zeep::http::reply RootController::nextUpdateRequest(const zeep::http::scope & /*scope*/)
 {
 	std::ostringstream os;
 
@@ -714,7 +710,7 @@ zeep::http::reply AdminController::job(const zeep::http::scope &scope, const std
 
 	if (run.status == RunStatus::ENDED)
 	{
-		auto entry = create_entry_data(run, "/admin/job/" + user + '/' + std::to_string(job_id) + "/output/");
+		auto entry = create_entry_data(run, (get_context() / "admin" / "job" / user / std::to_string(job_id) / "output").string());
 
 		zeep::http::scope sub(scope);
 		sub.put("entry", entry);
@@ -825,12 +821,12 @@ class DbController : public zeep::http::html_controller
 	{
 		zeep::to_lower(pdbID);
 
+		auto credentials = scope.get_credentials();
+		if (not credentials)
+			throw std::system_error(zeep::http::status_type::unauthorized, "You cannot request an update for this PDB-REDO entry since you are not logged in");
+
 		try
 		{
-			auto credentials = scope.get_credentials();
-			if (not credentials)
-				throw std::runtime_error("You cannot request an update for this PDB-REDO entry since you are not logged in");
-
 			User user = UserService::instance().getUser(credentials["username"].get<std::string>());
 			DataService::instance().requestUpdate(pdbID, user);
 
@@ -953,7 +949,7 @@ zeep::http::reply DbController::handle_show(const zeep::http::scope &scope, std:
 		auto data = ds.getData(pdbID);
 		if (data)
 		{
-			auto entry = create_entry_data(data, "/db/" + pdbID, ds.getFileList(pdbID));
+			auto entry = create_entry_data(data, (get_context() / "db" / pdbID).string(), ds.getFileList(pdbID));
 
 			entry["id"] = pdbID;
 			entry["dbEntry"] = true;
@@ -974,7 +970,7 @@ zeep::http::reply DbController::handle_show(const zeep::http::scope &scope, std:
 		try
 		{
 			auto data = ds.getData(pdbID, attic);
-			auto entry = create_entry_data(data, "/db/" + pdbID + "/attic/" + attic + '/', ds.getFileList(pdbID, attic));
+			auto entry = create_entry_data(data, (get_context() / "db" / pdbID / "attic" / attic).string(), ds.getFileList(pdbID, attic));
 
 			entry["id"] = pdbID;
 			entry["dbEntry"] = true;
@@ -1010,7 +1006,11 @@ zeep::http::reply DbController::handle_entry(const zeep::http::scope &scope, std
 
 	zeep::el::object data = zeep::el::object::parse_JSON(dataJson);
 
-	auto entry = create_entry_data(data, "/db/" + pdbID, DataService::instance().getFileList(pdbID));
+	auto path = get_context() / "db" / pdbID;
+	if (attic)
+		path = path / "attic" / *attic;
+
+	auto entry = create_entry_data(data, path.string(), DataService::instance().getFileList(pdbID, attic));
 
 	zeep::http::scope sub(scope);
 	sub.put("entry", entry);
@@ -1030,6 +1030,14 @@ class pdb_entry_error_handler : public zeep::http::error_handler
 		try
 		{
 			std::rethrow_exception(eptr);
+		}
+		catch (const InvalidPDBIDError &ex)
+		{
+			zeep::http::scope scope(m_server, req);
+			scope.put("pdb-id", ex.m_pdb_id);
+			reply = m_server->get_template_processor().create_reply_from_template("entry-not-found", scope);
+			reply.set_status(zeep::http::status_type::unprocessable_entity);
+			result = true;
 		}
 		catch (const zeep::http::status_type &err)
 		{
@@ -1097,7 +1105,6 @@ int main(int argc, char *const argv[])
 			mcfp::make_option<std::string>("address", "0.0.0.0", "External address"),
 			mcfp::make_option<uint16_t>("port", 10339, "Port to listen to"),
 			mcfp::make_option<std::string>("context", "The outside base url for this service"),
-			mcfp::make_option<std::string>("allow-origin", "*", "The value for the CORS header Access-Control-Allow-Origin"),
 			mcfp::make_option<std::string>("user,u", "User to run the daemon"),
 			mcfp::make_option<std::string>("db-host", "Database host"),
 			mcfp::make_option<std::string>("db-port", "Database port"),
@@ -1111,6 +1118,7 @@ int main(int argc, char *const argv[])
 			mcfp::make_option<std::string>("smtp-password", "password of SMTP server used for resetting password"),
 			mcfp::make_option<std::string>("smtp-host", "host of SMTP server used for resetting password"),
 			mcfp::make_option<uint16_t>("smtp-port", "port of SMTP server used for resetting password"),
+			mcfp::make_option<std::string>("smtp-from", "pdb-redo@nki.nl", "The from in the reset password mails"),
 
 			mcfp::make_option<std::string>("ebi-coord-template", "https://www.ebi.ac.uk/pdbe/entry-files/download/pdb${id}.ent", "Link template for coord file at the EBI"),
 			mcfp::make_option<std::string>("ebi-sf-template", "https://www.ebi.ac.uk/pdbe/entry-files/download/r${id}sf.ent", "Link template for sf file at the EBI"),
@@ -1196,13 +1204,7 @@ Command should be either:
 			std::cerr << "starting with created secret " << secret << '\n';
 		}
 
-		std::string context;
-		if (config.has("context"))
-			context = config.get<std::string>("context");
-
-		std::string allow_origin = config.get("allow-origin");
-
-		zeep::http::daemon server([secret, context, allow_origin, &config]()
+		zeep::http::daemon server([secret, &config]()
 			{
 			auto sc = new zeep::http::security_context(secret, UserService::instance());
 			sc->add_rule("/admin", { "ADMIN" });
@@ -1220,19 +1222,26 @@ Command should be either:
 
 			auto s = new zeep::http::server(sc);
 
-			auto access_control = new zeep::http::access_control(allow_origin, true);
-			access_control->add_allowed_header("X-PDB-REDO-Date");
-			access_control->add_allowed_header("Authorization");
-			s->set_access_control(access_control);
-	
-			if (not context.empty())
-				s->set_context_path(context);
+			if (auto context = config.get_optional("context"); context.has_value())
+			{
+				s->set_context(*context);
+				s->set_log_forwarded(true);
+
+				auto *cors = new zeep::http::access_control(*context, true);
+				cors->add_allowed_header("X-PDB-REDO-Date");
+				cors->add_allowed_header("Authorization");
+				cors->set_max_age(std::chrono::hours{ 1 });
+
+				s->set_access_control(cors);
+			}
 
 			s->add_error_handler(new prsm_db_error_handler());
 			s->add_error_handler(new pdb_entry_error_handler());
 
 #ifndef NDEBUG
 			s->set_template_processor(new zeep::http::file_based_html_template_processor("docroot"));
+
+			zeep::log_manager::error_log()->set_log_level(zeep::log_level_type::debug);
 #else
 			s->set_template_processor(new zeep::http::rsrc_based_html_template_processor());
 #endif

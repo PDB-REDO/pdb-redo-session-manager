@@ -26,7 +26,9 @@
 
 #pragma once
 
-#include "user-service.hpp"
+#include "types.hpp"
+
+#include <pqxx/pqxx>
 
 #include <cstdint>
 #include <filesystem>
@@ -34,15 +36,24 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
-#include <zeep/el/object.hpp>
+
+// import zeem;
+#include <zeem/zeem.hpp>
+// import zeep;
+#include <zeep/zeep.hpp>
+
+struct User;
 
 class InvalidPDBIDError : public std::runtime_error
 {
   public:
 	explicit InvalidPDBIDError(std::string_view pdbID)
 		: std::runtime_error(std::format("'{}' is not a valid PDB ID", pdbID))
+		, m_pdb_id(pdbID)
 	{
 	}
+
+	std::string m_pdb_id;
 };
 
 // --------------------------------------------------------------------
@@ -125,7 +136,8 @@ class DataService
 	DataService();
 
 	void checkUpdateRequests();
-	[[nodiscard]] std::filesystem::path getSubdir(std::string_view pdbID) const;
+	[[nodiscard]] std::filesystem::path getSubDir(std::string_view pdbID) const;
+	[[nodiscard]] std::filesystem::path getEntryDir(std::string_view pdbID) const;
 
 	std::filesystem::path m_data_dir;
 	std::mutex m_mutex;

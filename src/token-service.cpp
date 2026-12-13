@@ -30,6 +30,7 @@
 #include "user-service.hpp"
 
 #include <iostream>
+#include <mutex>
 #include <utility>
 
 // --------------------------------------------------------------------

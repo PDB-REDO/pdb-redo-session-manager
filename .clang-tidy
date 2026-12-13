@@ -33,4 +33,4 @@ Checks: >
     -misc-non-private-member-variables-in-classes
 
 HeaderFilterRegex: '.*'
-ExcludeHeaderFilterRegex: 'pqxx/pqxx|pqxx|pqxx/.*|mailio/*'
+ExcludeHeaderFilterRegex: 'pqxx/pqxx|pqxx|pqxx/.*|mailio/*|zeem/*|zeep/*|mcfp/*'

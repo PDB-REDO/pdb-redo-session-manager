@@ -26,12 +26,13 @@
 
 #include "prsm-db-connection.hpp"
 
-#include <zeem/serialize.hpp>
-
 #include <chrono>
 #include <iostream>
 #include <memory>
 #include <utility>
+
+// import zeem;
+#include <zeem/zeem.hpp>
 
 // --------------------------------------------------------------------
 

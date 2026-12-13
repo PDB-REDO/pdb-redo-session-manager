@@ -26,22 +26,15 @@
 
 #pragma once
 
+#include "types.hpp"
+
 #include <filesystem>
 #include <memory>
-#include <zeep/http/request.hpp>
 
-enum class RunStatus
-{
-	UNDEFINED,
-	REGISTERED,
-	STARTING,
-	QUEUED,
-	RUNNING,
-	STOPPING,
-	STOPPED,
-	ENDED,
-	DELETING
-};
+// import zeem;
+#include <zeem/zeem.hpp>
+// import zeep;
+#include <zeep/zeep.hpp>
 
 // --------------------------------------------------------------------
 

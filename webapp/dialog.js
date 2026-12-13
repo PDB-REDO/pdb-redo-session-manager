@@ -139,7 +139,7 @@ window.addEventListener('load', () => {
 			dialog = new CCP4TokenDialog(dialog_name);
 		else if (dialog_name == "register")
 			dialog = new PasswordDialog(dialog_name, "password", "password-2");
-		else if (dialog_name == "change")
+		else if (dialog_name == "change" || dialog_name == "reset-change")
 			dialog = new PasswordDialog(dialog_name, "new-password", "new-password-2");
 		else
 			dialog = new Dialog(dialog_name);

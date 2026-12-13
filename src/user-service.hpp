@@ -26,13 +26,18 @@
 
 #pragma once
 
-#include "run-service.hpp"
+#include "types.hpp"
 
+#include <condition_variable>
+#include <deque>
 #include <pqxx/pqxx>
+#include <stop_token>
 #include <utility>
-#include <zeem/serialize.hpp>
-#include <zeep/http/login-controller.hpp>
-#include <zeep/http/security.hpp>
+
+// import zeem;
+#include <zeem/zeem.hpp>
+// import zeep;
+#include <zeep/zeep.hpp>
 
 // --------------------------------------------------------------------
 
@@ -101,6 +106,8 @@ class UserService : public zeep::http::user_service
 	UserService(const UserService &) = delete;
 	UserService &operator=(const UserService &) = delete;
 
+	~UserService();
+
 	static void init(const std::string &admins);
 	static UserService &instance();
 
@@ -119,11 +126,11 @@ class UserService : public zeep::http::user_service
 		deleteUser(user.id);
 	}
 
-	// To reset a password
-	void sendNewPassword(const std::string &username, const std::string &email);
+	void postResetPassword(const User &user);
 
 	[[nodiscard]] User getUser(uint64_t id) const;
 	[[nodiscard]] User getUser(const std::string &name) const;
+	[[nodiscard]] User getUserForPasswordRequestToken(const std::string &token, const std::string &username);
 
 	[[nodiscard]] std::vector<User> getAllUsers() const;
 
@@ -144,7 +151,26 @@ class UserService : public zeep::http::user_service
   private:
 	explicit UserService(const std::string &admins);
 
-	[[nodiscard]] std::string generatePassword() const;
+	void resetPWThread(std::stop_token stop_token);
+
+	// To reset a password
+	// void sendNewPassword(const std::string &username, const std::string &email);
+	void resetPassword(const User &user);
+
+
+	// List of valid reset password requests
+	struct ResetRequestEntry
+	{
+		std::chrono::system_clock::time_point valid_until;
+		std::string name;
+		std::string secret;
+	};
+
+	std::mutex m_reset_mutex;
+	std::vector<ResetRequestEntry> m_reset_requests;
+	std::deque<std::unique_ptr<User>> m_reset_pw_queue;
+	std::condition_variable_any m_reset_pw_available;
+	std::jthread m_reset_pw_thread;
 
 	static std::unique_ptr<UserService> s_instance;
 	std::vector<std::string> m_admins;
@@ -165,11 +191,14 @@ class UserHTMLController : public zeep::http::login_controller
 
 	zeep::http::reply get_is_valid_password(const zeep::http::scope &scope, const std::string &password);
 
-	zeep::http::reply get_reset_pw(const zeep::http::scope &scope);
-	zeep::http::reply post_reset_pw(const zeep::http::scope &scope, const std::string &username, const std::string &email);
+	zeep::http::reply get_reset_pw(const zeep::http::scope &scope, std::optional<std::string> token, std::optional<std::string> user);
+	zeep::http::reply post_reset_pw(const zeep::http::scope &scope, const std::string &username, std::string email);
+	zeep::http::reply post_reset_change_pw(const zeep::http::scope &scope, const std::string &token,
+		const std::string &username, const std::string &newPassword, const std::string &newPassword2);
 
 	zeep::http::reply get_change_pw(const zeep::http::scope &scope);
-	zeep::http::reply post_change_pw(const zeep::http::scope &scope, const std::string &oldPassword, const std::string &newPassword, const std::string &newPassword2);
+	zeep::http::reply post_change_pw(const zeep::http::scope &scope, const std::string &oldPassword,
+		const std::string &newPassword, const std::string &newPassword2);
 
 	zeep::http::reply get_update_info(const zeep::http::scope &scope);
 	zeep::http::reply post_update_info(const zeep::http::scope &scope, const std::string &institution, const std::string &email);

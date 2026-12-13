@@ -25,13 +25,14 @@
  */
 
 #include "api-controller.hpp"
+#include "token-service.hpp"
 
 #include <algorithm>
+#include <regex>
+
+// import zeep;
 #include <zeep/crypto.hpp>
-#include <zeep/http/status.hpp>
-#include <zeep/http/security.hpp>
-#include <zeep/http/status.hpp>
-#include <zeep/uri.hpp>
+#include <zeep/zeep.hpp>
 
 namespace fs = std::filesystem;
 
@@ -145,7 +146,7 @@ bool APIRESTController_v2::handle_request(zeep::http::request &req, zeep::http::
 
 			auto contentHash = zeep::encode_base64(zeep::sha256(req.get_payload()));
 
-			auto pathPart = zeep::uri(req.get_uri().get_path().string(), m_server->get_context_path());
+			auto pathPart = zeep::uri(req.get_uri().get_path().string(), m_server->get_context());
 
 			std::string host = req.get_header("X-Forwarded-Host");
 			if (host.empty())
@@ -172,16 +173,18 @@ bool APIRESTController_v2::handle_request(zeep::http::request &req, zeep::http::
 			auto stringToSign = ss2.str();
 
 			auto tokenid = credentials[0];
-			auto date = credentials[1];
+			auto token = TokenService::instance().getTokenByID(std::stol(tokenid));
+			if (token.expired())
+				throw zeep::http::unauthorized_exception();
 
-			auto secret = TokenService::instance().getTokenByID(std::stoul(tokenid)).secret;
-			auto keyString = "PDB-REDO" + secret;
+			auto date = credentials[1];
+			auto keyString = "PDB-REDO" + token.secret;
 
 			auto key = zeep::hmac_sha256(date, keyString);
-			if (zeep::hmac_sha256(stringToSign, key) != signature)
+			if (not zeep::strings_match(zeep::hmac_sha256(stringToSign, key), signature))
 				throw zeep::http::unauthorized_exception();
 			
-			s_token_id = stoi(credentials[0]);
+			s_token_id = token.id;
 
 			result = zeep::http::controller::handle_request(req, rep);
 		}
