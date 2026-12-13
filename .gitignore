@@ -19,3 +19,4 @@ b-ninja/
 !.yarn/releases
 !.yarn/sdks
 !.yarn/versions
+session-*.md

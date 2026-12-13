@@ -1125,7 +1125,15 @@ int main(int argc, char *const argv[])
 
 			// for rama-angles
 			mcfp::make_option<std::string>("original-file-pattern", "${id}_0cyc.pdb.gz", "Pattern for the original xyzin file"),
-			mcfp::make_option<std::string>("final-file-pattern", "${id}_final.cif", "Pattern for the final xyzin file"));
+			mcfp::make_option<std::string>("final-file-pattern", "${id}_final.cif", "Pattern for the final xyzin file"))
+			.add_section("ls-ri",
+				mcfp::make_option<std::string>("prefix", "The prefix for the local url"),
+				mcfp::make_option<std::string>("issuer", "Address of the issuer"),
+				mcfp::make_option<std::string>("client-id", "client id"),
+				mcfp::make_option<std::string>("client-secret", "client secret")
+			);
+
+		config.set_ignore_unknown(true);
 
 		std::error_code ec;
 		config.parse(argc, argv, ec);
@@ -1248,6 +1256,13 @@ Command should be either:
 
 			s->add_controller(new RootController(config.get("pdb-redo-db-dir")));
 			s->add_controller(new UserHTMLController());
+			s->add_controller(new OpenIDConnectController(
+				config.get("ls-ri.prefix"),
+				config.get("ls-ri.issuer"),
+				config.get("ls-ri.client-id"),
+				config.get("ls-ri.client-secret"),
+				(s->get_context() / config.get("ls-ri.prefix") / "login")
+			));
 			s->add_controller(new AdminController());
 			s->add_controller(new DbController());
 			s->add_controller(new APIRESTController_v1());

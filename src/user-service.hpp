@@ -214,3 +214,16 @@ class UserHTMLController : public zeep::http::login_controller
 
 	zeep::http::reply requestToken(const zeep::http::scope &scope, std::string name);
 };
+
+// --------------------------------------------------------------------
+// Support for lifescience RI login using OpenID Connect
+
+class OpenIDConnectController : public zeep::http::openid_controller
+{
+  public:
+	OpenIDConnectController(const std::string &prefix_path,
+		zeep::uri issuer, std::string client_id, std::string client_secret,
+		zeep::uri redirect_uri);
+
+	zeep::http::reply handle_unknown_user(const zeep::http::scope &scope, const zeep::el::object &id_token_claims) override;
+};

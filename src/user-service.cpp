@@ -1069,3 +1069,20 @@ zeep::http::reply UserHTMLController::requestToken(const zeep::http::scope &scop
 
 	return reply;
 }
+
+// --------------------------------------------------------------------
+
+OpenIDConnectController::OpenIDConnectController(const std::string &prefix_path,
+		zeep::uri issuer, std::string client_id, std::string client_secret,
+		zeep::uri redirect_uri)
+	: zeep::http::openid_controller(prefix_path, std::move(issuer),
+		std::move(client_id), std::move(client_secret), std::move(redirect_uri),
+		"openid profile email")
+{
+
+}
+
+zeep::http::reply OpenIDConnectController::handle_unknown_user(const zeep::http::scope &scope, const zeep::el::object &id_token_claims)
+{
+	return zeep::http::openid_controller::handle_unknown_user(scope, id_token_claims);
+}

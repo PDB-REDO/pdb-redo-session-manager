@@ -50,6 +50,13 @@ CREATE TABLE IF NOT EXISTS redo.update_request (
 	UNIQUE(pdb_id, user_id)
 );
 
+CREATE TABLE IF NOT EXISTS redo.openid_cred (
+	user_id bigint references redo.user on delete cascade deferrable initially deferred,
+	issuer varchar NOT NULL,
+	subject varchar NOT NULL,
+	UNIQUE(user_id, issuer, subject)
+);
+
 ALTER TABLE
 	redo.user OWNER TO "pdbAdmin";
 
