@@ -59,7 +59,7 @@
 class UserServiceError : public std::runtime_error
 {
   public:
-	UserServiceError(const std::string &msg)
+	explicit UserServiceError(const std::string &msg)
 		: std::runtime_error(msg)
 	{
 	}

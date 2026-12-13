@@ -37,7 +37,6 @@
 #include <iterator>
 #include <pqxx/pqxx>
 #include <system_error>
-#include <tuple>
 #include <utility>
 
 // import mcfp;
@@ -490,7 +489,7 @@ class JobController : public zeep::http::html_controller
 
 		if (r.status == RunStatus::ENDED)
 		{
-			auto entry = create_entry_data(r, (get_context_path() / "job" / "output" / std::to_string(job_id)).string());
+			auto entry = create_entry_data(r, (get_context() / "job" / "output" / std::to_string(job_id)).string());
 
 			zeep::http::scope sub(scope);
 			sub.put("entry", entry);
@@ -514,7 +513,7 @@ class JobController : public zeep::http::html_controller
 		auto credentials = scope.get_credentials();
 		auto r = RunService::instance().getRun(credentials["username"].get<std::string>(), job_id);
 
-		auto entry = create_entry_data(r, (get_context_path() / "job" / "output" / std::to_string(job_id)).string());
+		auto entry = create_entry_data(r, (get_context() / "job" / "output" / std::to_string(job_id)).string());
 
 		zeep::http::scope sub(scope);
 		sub.put("entry", entry);
@@ -711,7 +710,7 @@ zeep::http::reply AdminController::job(const zeep::http::scope &scope, const std
 
 	if (run.status == RunStatus::ENDED)
 	{
-		auto entry = create_entry_data(run, (get_context_path() / "admin" / "job" / user / std::to_string(job_id) / "output").string());
+		auto entry = create_entry_data(run, (get_context() / "admin" / "job" / user / std::to_string(job_id) / "output").string());
 
 		zeep::http::scope sub(scope);
 		sub.put("entry", entry);
@@ -950,7 +949,7 @@ zeep::http::reply DbController::handle_show(const zeep::http::scope &scope, std:
 		auto data = ds.getData(pdbID);
 		if (data)
 		{
-			auto entry = create_entry_data(data, (get_context_path() / "db" / pdbID).string(), ds.getFileList(pdbID));
+			auto entry = create_entry_data(data, (get_context() / "db" / pdbID).string(), ds.getFileList(pdbID));
 
 			entry["id"] = pdbID;
 			entry["dbEntry"] = true;
@@ -971,7 +970,7 @@ zeep::http::reply DbController::handle_show(const zeep::http::scope &scope, std:
 		try
 		{
 			auto data = ds.getData(pdbID, attic);
-			auto entry = create_entry_data(data, (get_context_path() / "db" / pdbID / "attic" / attic).string(), ds.getFileList(pdbID, attic));
+			auto entry = create_entry_data(data, (get_context() / "db" / pdbID / "attic" / attic).string(), ds.getFileList(pdbID, attic));
 
 			entry["id"] = pdbID;
 			entry["dbEntry"] = true;
@@ -1007,7 +1006,7 @@ zeep::http::reply DbController::handle_entry(const zeep::http::scope &scope, std
 
 	zeep::el::object data = zeep::el::object::parse_JSON(dataJson);
 
-	auto path = get_context_path() / "db" / pdbID;
+	auto path = get_context() / "db" / pdbID;
 	if (attic)
 		path = path / "attic" / *attic;
 
@@ -1225,7 +1224,7 @@ Command should be either:
 
 			if (auto context = config.get_optional("context"); context.has_value())
 			{
-				s->set_context_path(*context);
+				s->set_context(*context);
 				s->set_log_forwarded(true);
 
 				auto *cors = new zeep::http::access_control(*context, true);
