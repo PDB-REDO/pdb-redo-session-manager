@@ -57,9 +57,11 @@
 
 					<span class="error" id="failedToLoginMsg" style="display: none">Login failed</span>
 
-					<hr/>
+					<hr />
 					<p>Alternatively, you can also log in using your Lifescience RI account</p>
-					<a z2:href="@{/openid/connect(uri=${uri ?: '/'})}"><img z2:src="@{/images/login-button-login-small.png}"/></a>
+					<a z2:href="@{/openid/connect(uri=${uri ?: '/'})}"><img
+							z2:src="@{/images/login-button-login-small.png}"
+							style="width: 50%" /></a>
 
 				</div>
 
@@ -126,11 +128,18 @@
 
 				<div class="modal-body">
 					<form id="register-form" z2:action="@{/register}" method="post" class="form-group">
+						<input z2:if="${iss}" type="hidden" name="iss" z2:value="${iss}" />
+						<input z2:if="${sub}" type="hidden" name="sub" z2:value="${sub}" />
+
+						<p z2:if="${email and iss and sub}">
+							To be able to log in with Lifescience RI you will have to create an account here.
+						</p>
+
 						<div class="form-group">
 							<label for="username" class="col-md-4 control-label text-truncate">User name</label>
 							<div class="col-md-8">
 								<input class="form-control" id="username" maxlength="254" name="username"
-									placeholder="User name" type="text" required="required" />
+									placeholder="User name" type="text" z2:value="${username}" required="required" />
 								<div class="invalid-feedback">
 									Invalid or existing username
 								</div>
@@ -152,7 +161,8 @@
 							<label for="email" class="col-md-4 control-label">E-mail</label>
 							<div class="col-md-8">
 								<input class="form-control" id="email" name="email" placeholder="john.doe@example.com"
-									type="email" required="required" />
+									z2:value="${email}" type="email" required="required"
+									z2:readonly="${email and iss and sub}" />
 								<div class="invalid-feedback">
 									Invalid or existing e-mail address
 								</div>
@@ -380,6 +390,66 @@
 			</div>
 		</div>
 	</div>
+
+	<div class="modal" z2:fragment="couple-ls-ri" tabindex="-1" data-name="couple-ls-ri">
+		<div class="modal-dialog">
+			<div class="modal-content">
+				<div class="modal-header">
+					<h5 class="modal-title" id="id_dialog_label">Couple Lifescience RI to your account</h5>
+					<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+				</div>
+
+				<div class="modal-body">
+
+					<p>You already have an account at PDB-REDO, please provide the password for this account
+						to couple your Lifescience RI credentials to this account.
+					</p>
+
+					<form z2:action="@{/openid/couple}" method="post" class="form-group" id="login-form">
+						<input type="hidden" name="_csrf" value="" />
+						<input type="hidden" name="iss" z2:value="${iss}" />
+						<input type="hidden" name="sub" z2:value="${sub}" />
+
+						<div z2:if="${param.error}" class="alert alert-warning" role="alert">
+							Invalid password
+						</div>
+
+						<div class="form-group">
+							<label for="username" class="col-md-4 control-label text-truncate">User name</label>
+							<div class="col-md-8">
+								<input class="form-control" id="username" maxlength="254" name="username"
+									readonly="readonly"
+									z2:value="${username}" type="text" required="required" />
+							</div>
+						</div>
+
+						<div class="form-group">
+							<label for="password" class="col-md-4 control-label">Password</label>
+							<div class="col-md-8">
+								<input class="form-control" id="password" name="password" placeholder="Password"
+									type="password" required="required" />
+								<div class="invalid-feedback">
+									Invalid username/password
+								</div>
+							</div>
+						</div>
+
+					</form>
+
+					<span class="error" id="failedToLoginMsg" style="display: none">Login failed</span>
+				</div>
+
+				<div class="modal-footer">
+					<div class="col-md-8">
+						<a z2:href="@{/reset-password}">reset password</a>
+					</div>
+
+					<button type="submit" form="login-form" class="btn btn-primary col-md-2 ms-auto">Couple</button>
+				</div>
+			</div>
+		</div>
+	</div>
+
 
 	<div data-name="ccp4-token-request" class="modal" z2:fragment="ccp4-token-request" tabindex="-1">
 		<div class="modal-dialog">

@@ -50,6 +50,9 @@
 #include <mcfp/mcfp.hpp>
 // import zeep;
 #include <zeep/crypto.hpp>
+#include <zeep/http/openid-controller.hpp>
+#include <zeep/http/scope.hpp>
+#include <zeep/http/server.hpp>
 #include <zeep/logger.hpp>
 #include <zeep/unicode-support.hpp>
 #include <zeep/zeep.hpp>
@@ -355,15 +358,15 @@ std::optional<zeep::http::user_details> UserService::load_user_by_id_token(
 
 		pqxx::transaction tx_1(prsm_db_connection::instance());
 		auto r = tx_1.exec(
-			std::format(R"(
+						 std::format(R"(
 					SELECT A.*
 					  FROM redo.user A, redo.openid_cred B
 					 WHERE A.id = B.user_id
 					   AND B.issuer = {}
 					   AND B.subject = {})",
-				tx_1.quote(issuer),
-				tx_1.quote(id_token_claims["sub"].get<std::string>())
-			)).one_row();
+							 tx_1.quote(issuer),
+							 tx_1.quote(id_token_claims["sub"].get<std::string>())))
+		             .one_row();
 		tx_1.commit();
 
 		User user(r);
@@ -378,7 +381,8 @@ std::optional<zeep::http::user_details> UserService::load_user_by_id_token(
 		if (std::ranges::find(m_admins, user.name) != m_admins.end())
 			result.roles.insert("ADMIN");
 
-		return result;	}
+		return result;
+	}
 	catch (const std::exception &ex)
 	{
 		zeep::log_manager::error_log()->info("Error looking up user: {}", ex.what());
@@ -390,6 +394,38 @@ bool UserService::user_is_valid(const std::string &username) const
 {
 	pqxx::transaction tx(prsm_db_connection::instance());
 	return tx.query_value<int>(R"(SELECT COUNT(*) FROM redo.user WHERE name = )" + tx.quote(username)) == 1;
+}
+
+std::optional<zeep::http::user_details> UserService::getUserForEmailAddress(const std::string &email) const
+{
+	try
+	{
+		zeep::http::user_details result;
+
+		pqxx::transaction tx_1(prsm_db_connection::instance());
+		auto r = tx_1.exec(
+						 std::format(R"(
+					SELECT *
+					  FROM redo.user
+					 WHERE email = {})",
+							 tx_1.quote(email)))
+		             .one_row();
+		tx_1.commit();
+
+		User user(r);
+
+		result.username = user.name;
+		result.roles.insert("USER");
+		if (std::ranges::find(m_admins, user.name) != m_admins.end())
+			result.roles.insert("ADMIN");
+
+		return result;
+	}
+	catch (const std::exception &ex)
+	{
+		zeep::log_manager::error_log()->info("Error looking up user: {}", ex.what());
+		return std::nullopt;
+	}
 }
 
 uint32_t UserService::createUser(const User &user)
@@ -516,6 +552,16 @@ bool UserService::isValidEmailForUser(const User &user, const std::string &email
 	return result;
 }
 
+void UserService::coupleOpenID(const std::string &username, const std::string &iss, const std::string &sub)
+{
+	pqxx::transaction tx(prsm_db_connection::instance());
+	tx.exec(std::format(R"(
+		INSERT INTO redo.openid_cred VALUES ((SELECT id FROM redo.user WHERE name = {}), {}, {}))",
+			tx.quote(username), tx.quote(iss), tx.quote(sub)))
+		.no_rows();
+	tx.commit();
+}
+
 void UserService::resetPassword(const User &user)
 {
 	auto now = std::chrono::system_clock::now();
@@ -626,8 +672,10 @@ void UserService::postResetPassword(const User &user)
 UserHTMLController::UserHTMLController()
 	: zeep::http::login_controller()
 {
-	map_get("register", &UserHTMLController::get_register);
-	map_post("register", &UserHTMLController::post_register, "username", "institution", "email", "password", "password-2", "accept-gdpr");
+	map_get("register", &UserHTMLController::get_register, "iss", "sub", "email");
+	map_post("register", &UserHTMLController::post_register,
+		"username", "institution", "email", "password", "password-2", "accept-gdpr",
+		"iss", "sub");
 
 	map_get("reset-password", &UserHTMLController::get_reset_pw, "token", "user");
 	map_post("reset-password", &UserHTMLController::post_reset_pw, "username", "email");
@@ -672,15 +720,27 @@ zeem::document UserHTMLController::load_login_form(const zeep::http::request &re
 	return doc;
 }
 
-zeep::http::reply UserHTMLController::get_register(const zeep::http::scope &scope)
+zeep::http::reply UserHTMLController::get_register(const zeep::http::scope &scope,
+		std::optional<std::string> iss, std::optional<std::string> sub, std::optional<std::string> email)
 {
-	zeep::http::scope sub(scope);
-	sub.put("dialog", "register");
-	return get_template_processor().create_reply_from_template("index", sub);
+	zeep::http::scope subScope(scope);
+	subScope.put("dialog", "register");
+
+	if (iss.has_value())
+		subScope.put("iss", *iss);
+
+	if (sub.has_value())
+		subScope.put("sub", *sub);
+
+	if (email.has_value())
+		subScope.put("email", *email);
+
+	return get_template_processor().create_reply_from_template("index", subScope);
 }
 
 zeep::http::reply UserHTMLController::post_register(const zeep::http::scope &scope, const std::string &username, const std::string &institution,
-	const std::string &email, const std::string &password, const std::string &password2, const std::optional<std::string> &accept_gdpr)
+	const std::string &email, const std::string &password, const std::string &password2, const std::optional<std::string> &accept_gdpr,
+	std::optional<std::string> iss, std::optional<std::string> sub)
 {
 	UserService &userService = UserService::instance();
 
@@ -691,11 +751,17 @@ zeep::http::reply UserHTMLController::post_register(const zeep::http::scope &sco
 	if (not valid or (password != password2) or not accept_gdpr.has_value())
 	{
 		auto &req = scope.get_request();
-		zeep::http::scope sub(scope);
+		zeep::http::scope subScope(scope);
 		auto uri = get_prefixless_path(req);
 
-		sub.put("baseuri", uri.string());
-		sub.put("dialog", "register");
+		subScope.put("baseuri", uri.string());
+		subScope.put("dialog", "register");
+
+		if (iss.has_value())
+			subScope.put("iss", *iss);
+
+		if (sub.has_value())
+			subScope.put("sub", *sub);
 
 		auto &tp = m_server->get_template_processor();
 
@@ -703,7 +769,7 @@ zeep::http::reply UserHTMLController::post_register(const zeep::http::scope &sco
 		doc.set_preserve_cdata(true);
 
 		tp.load_template("index", doc);
-		tp.process_tags(doc.child(), sub);
+		tp.process_tags(doc.child(), subScope);
 
 		for (auto csrf_attr : doc.find("//input[@name='_csrf']"))
 			csrf_attr->set_attribute("value", req.get_cookie("csrf-token"));
@@ -753,6 +819,9 @@ zeep::http::reply UserHTMLController::post_register(const zeep::http::scope &sco
 	UserService::instance().createUser(user);
 
 	auto reply = create_redirect_for_request(scope.get_request());
+
+	if (iss.has_value() and sub.has_value())
+		userService.coupleOpenID(username, *iss, *sub);
 
 	m_server->get_security_context().add_authorization_headers(reply, *userService.load_user(user.name));
 
@@ -1121,10 +1190,147 @@ OpenIDConnectController::OpenIDConnectController(const std::string &prefix_path,
 		std::move(client_id), std::move(client_secret),
 		auth_method, std::move(redirect_uri), "openid profile email")
 {
+	map_get_request("couple", &OpenIDConnectController::handle_get_couple, "iss", "sub", "username");
+	map_post_request("couple", &OpenIDConnectController::handle_post_couple, "iss", "sub", "username", "password");
+}
 
+void OpenIDConnectController::set_server(zeep::http::basic_server *server)
+{
+	zeep::http::openid_controller::set_server(server);
+
+	auto &sc = server->get_security_context();
+
+	// Make the new mount point public
+	sc.add_rule("/" + (m_prefix_path / "couple").string(), {});
 }
 
 zeep::http::reply OpenIDConnectController::handle_unknown_user(const zeep::http::scope &scope, const zeep::el::object &id_token_claims)
 {
+	try {
+		auto iss = id_token_claims["iss"].get<std::string>();
+		auto sub = id_token_claims["sub"].get<std::string>();
+		auto email = id_token_claims["email"].get<std::string>();
+	
+		zeep::log_manager::error_log()->info("Attempt to login using LS RI, iss: {}, sub: {}, email: {}", iss, sub, email);
+	
+		auto user = UserService::instance().getUserForEmailAddress(email);
+
+		if (user.has_value())
+		{
+			return zeep::http::reply::redirect(
+				std::format("/{}/couple?username={}&iss={}&sub={}",
+					m_prefix_path,
+					zeep::encode_url(user->username),
+					zeep::encode_url(iss),
+					zeep::encode_url(sub))
+			);
+		}
+		else
+		{
+			return zeep::http::reply::redirect(
+				std::format("/register?email={}&iss={}&sub={}",
+					zeep::encode_url(email),
+					zeep::encode_url(iss),
+					zeep::encode_url(sub))
+			);
+		}
+	}
+	catch (const std::exception &ex)
+	{
+		zeep::log_manager::error_log()->error("Error handling unknown user: {}", ex.what());
+	}
+
+
 	return zeep::http::openid_controller::handle_unknown_user(scope, id_token_claims);
+}
+
+zeep::http::reply OpenIDConnectController::handle_get_couple(const zeep::http::scope &scope,
+		const std::string &iss, const std::string &sub, const std::string &username)
+{
+	zeep::log_manager::error_log()->info("Attempt to couple ls-ri account for user {}", username);
+
+	zeep::http::scope subScope(scope);
+	subScope.put("dialog", "couple-ls-ri");
+	subScope.put("iss", iss);
+	subScope.put("sub", sub);
+	subScope.put("username", username);
+
+	// return get_server()->get_template_processor().create_reply_from_template("index", subScope);
+	auto &tp = m_server->get_template_processor();
+
+	zeem::document doc;
+	doc.set_preserve_cdata(true);
+
+	tp.load_template("index", doc);
+	tp.process_tags(doc.child(), subScope);
+
+	for (auto csrf_attr : doc.find("//input[@name='_csrf']"))
+		csrf_attr->set_attribute("value", scope.get_request().get_cookie("csrf-token"));
+
+	auto rep = zeep::http::reply::stock_reply(zeep::http::status_type::ok);
+	rep.set_content(doc);
+	return rep;
+}
+
+zeep::http::reply OpenIDConnectController::handle_post_couple(const zeep::http::scope &scope,
+		const std::string &iss, const std::string &sub, const std::string &username, const std::string &password)
+{
+	try
+	{
+		zeep::log_manager::error_log()->info("Attempt to couple ls-ri account for user {}", username);
+
+		auto &userService = UserService::instance();
+
+		if (get_server()->get_security_context().verify_username_password(username, password))
+		{
+			auto user = userService.load_user(username);
+
+			userService.coupleOpenID(username, iss, sub);
+
+			zeep::log_manager::error_log()->debug("Coupled LS-RI account for user {}", username);
+
+			auto reply = zeep::http::reply::redirect("/");
+			get_server()->get_security_context().add_authorization_headers(reply, *userService.load_user(username));
+			return reply;
+		}
+
+		auto &req = scope.get_request();
+		zeep::http::scope subScope(scope);
+		auto uri = get_prefixless_path(req);
+
+		subScope.put("baseuri", uri.string());
+		subScope.put("dialog", "couple-ls-ri");
+		subScope.put("iss", iss);
+		subScope.put("sub", sub);
+		subScope.put("username", username);
+		subScope.put("param", zeep::el::object{ {"error", "invalid username/password"} });
+
+		auto &tp = m_server->get_template_processor();
+
+		zeem::document doc;
+		doc.set_preserve_cdata(true);
+
+		tp.load_template("index", doc);
+		tp.process_tags(doc.child(), subScope);
+
+		for (auto csrf_attr : doc.find("//input[@name='_csrf']"))
+			csrf_attr->set_attribute("value", req.get_cookie("csrf-token"));
+
+		auto rep = zeep::http::reply::stock_reply(zeep::http::status_type::internal_server_error);
+		rep.set_content(doc);
+		return rep;
+	}
+	catch (const UserServiceError &ex)
+	{
+		zeep::http::scope sub(scope);
+
+		zeep::el::object error{
+			{ "head", "Error processing data" },
+			{ "description", ex.what() }
+		};
+
+		sub.put("error", error);
+
+		return get_server()->get_template_processor().create_reply_from_template("error", sub);
+	}	
 }

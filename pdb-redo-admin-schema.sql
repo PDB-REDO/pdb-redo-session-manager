@@ -65,3 +65,6 @@ ALTER TABLE
 
 ALTER TABLE
 	redo.update_request OWNER TO "pdbAdmin";
+
+ALTER TABLE
+	redo.openid_cred OWNER TO "pdbAdmin";

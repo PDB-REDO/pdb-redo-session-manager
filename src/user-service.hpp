@@ -29,14 +29,18 @@
 #include "types.hpp"
 
 #include <condition_variable>
+#include <cstdint>
 #include <deque>
+#include <optional>
 #include <pqxx/pqxx>
 #include <stop_token>
+#include <string>
 #include <utility>
 
 // import zeem;
 #include <zeem/zeem.hpp>
 // import zeep;
+#include <zeep/http/server.hpp>
 #include <zeep/zeep.hpp>
 
 // --------------------------------------------------------------------
@@ -68,7 +72,7 @@ struct User
 	User(const pqxx::row &row); // NOLINT(hicpp-explicit-conversions)
 
 	template <typename Archive>
-	void serialize(Archive &ar, uint64_t  /*version*/)
+	void serialize(Archive &ar, uint64_t /*version*/)
 	{
 		// clang-format off
 		ar & zeem::name_value_pair("id", id)
@@ -117,6 +121,8 @@ class UserService : public zeep::http::user_service
 		const zeep::el::object &id_token_claims, const std::string &issuer) const override;
 	[[nodiscard]] bool user_is_valid(const std::string &username) const override;
 
+	[[nodiscard]] std::optional<zeep::http::user_details> getUserForEmailAddress(const std::string &email) const;
+
 	// create a new user
 	uint32_t createUser(const User &user);
 
@@ -150,6 +156,8 @@ class UserService : public zeep::http::user_service
 
 	bool isValidEmailForUser(const User &user, const std::string &email);
 
+	void coupleOpenID(const std::string &username, const std::string &iss, const std::string &sub);
+
   private:
 	explicit UserService(const std::string &admins);
 
@@ -158,7 +166,6 @@ class UserService : public zeep::http::user_service
 	// To reset a password
 	// void sendNewPassword(const std::string &username, const std::string &email);
 	void resetPassword(const User &user);
-
 
 	// List of valid reset password requests
 	struct ResetRequestEntry
@@ -187,9 +194,12 @@ class UserHTMLController : public zeep::http::login_controller
 
 	[[nodiscard]] zeem::document load_login_form(const zeep::http::request &req) const override;
 
-	zeep::http::reply get_register(const zeep::http::scope &scope);
+	zeep::http::reply get_register(const zeep::http::scope &scope,
+		std::optional<std::string> iss, std::optional<std::string> sub, std::optional<std::string> email);
+
 	zeep::http::reply post_register(const zeep::http::scope &scope, const std::string &username, const std::string &institution,
-		const std::string &email, const std::string &password, const std::string &password2, const std::optional<std::string> &accept_gdpr);
+		const std::string &email, const std::string &password, const std::string &password2, const std::optional<std::string> &accept_gdpr,
+		std::optional<std::string> iss, std::optional<std::string> sub);
 
 	zeep::http::reply get_is_valid_password(const zeep::http::scope &scope, const std::string &password);
 
@@ -228,5 +238,13 @@ class OpenIDConnectController : public zeep::http::openid_controller
 		zeep::http::openid_client_auth_method_type auth_method,
 		zeep::uri redirect_uri);
 
+	void set_server(zeep::http::basic_server *server) override;
+
 	zeep::http::reply handle_unknown_user(const zeep::http::scope &scope, const zeep::el::object &id_token_claims) override;
+
+	zeep::http::reply handle_get_couple(const zeep::http::scope &scope, const std::string &iss,
+		const std::string &sub, const std::string &username);
+
+	zeep::http::reply handle_post_couple(const zeep::http::scope &scope, const std::string &iss,
+		const std::string &sub, const std::string &username, const std::string &password);
 };
