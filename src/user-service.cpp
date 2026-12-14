@@ -315,12 +315,12 @@ uint32_t UserService::createRunID(const std::string &username)
 	return result;
 }
 
-zeep::http::user_details UserService::load_user(const std::string &username) const
+std::optional<zeep::http::user_details> UserService::load_user(const std::string &username) const
 {
-	zeep::http::user_details result;
-
 	try
 	{
+		zeep::http::user_details result;
+
 		pqxx::transaction tx_1(prsm_db_connection::instance());
 		auto r = tx_1.exec(R"(SELECT * FROM redo.user WHERE name = )" + tx_1.quote(username)).one_row();
 		tx_1.commit();
@@ -336,13 +336,54 @@ zeep::http::user_details UserService::load_user(const std::string &username) con
 		result.roles.insert("USER");
 		if (std::ranges::find(m_admins, user.name) != m_admins.end())
 			result.roles.insert("ADMIN");
-	}
-	catch (...)
-	{
-		result = {};
-	}
 
-	return result;
+		return result;
+	}
+	catch (const std::exception &ex)
+	{
+		zeep::log_manager::error_log()->info("Error looking up user: {}", ex.what());
+		return std::nullopt;
+	}
+}
+
+std::optional<zeep::http::user_details> UserService::load_user_by_id_token(
+	const zeep::el::object &id_token_claims, const std::string &issuer) const
+{
+	try
+	{
+		zeep::http::user_details result;
+
+		pqxx::transaction tx_1(prsm_db_connection::instance());
+		auto r = tx_1.exec(
+			std::format(R"(
+					SELECT A.*
+					  FROM redo.user A, redo.openid_cred B
+					 WHERE A.id = B.user_id
+					   AND B.issuer = {}
+					   AND B.subject = {})",
+				tx_1.quote(issuer),
+				tx_1.quote(id_token_claims["sub"].get<std::string>())
+			)).one_row();
+		tx_1.commit();
+
+		User user(r);
+
+		pqxx::transaction tx_2(prsm_db_connection::instance());
+		tx_2.exec(R"(UPDATE redo.user SET last_login = CURRENT_TIMESTAMP WHERE id = )" + tx_2.quote(user.id)).no_rows();
+		tx_2.commit();
+
+		result.username = user.name;
+		result.password = user.password;
+		result.roles.insert("USER");
+		if (std::ranges::find(m_admins, user.name) != m_admins.end())
+			result.roles.insert("ADMIN");
+
+		return result;	}
+	catch (const std::exception &ex)
+	{
+		zeep::log_manager::error_log()->info("Error looking up user: {}", ex.what());
+		return std::nullopt;
+	}
 }
 
 bool UserService::user_is_valid(const std::string &username) const
@@ -713,7 +754,7 @@ zeep::http::reply UserHTMLController::post_register(const zeep::http::scope &sco
 
 	auto reply = create_redirect_for_request(scope.get_request());
 
-	m_server->get_security_context().add_authorization_headers(reply, userService.load_user(user.name));
+	m_server->get_security_context().add_authorization_headers(reply, *userService.load_user(user.name));
 
 	return reply;
 }
@@ -790,7 +831,7 @@ zeep::http::reply UserHTMLController::post_reset_change_pw(const zeep::http::sco
 			zeep::log_manager::error_log()->debug("Password reset for user {}", username);
 
 			auto reply = zeep::http::reply::redirect("/");
-			get_server()->get_security_context().add_authorization_headers(reply, userService.load_user(username));
+			get_server()->get_security_context().add_authorization_headers(reply, *userService.load_user(username));
 			return reply;
 		}
 

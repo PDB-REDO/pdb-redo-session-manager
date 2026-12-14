@@ -112,7 +112,9 @@ class UserService : public zeep::http::user_service
 	static UserService &instance();
 
 	/// Validate the authorization, returns the validated user. Throws unauthorized_exception in case of failure
-	[[nodiscard]] zeep::http::user_details load_user(const std::string &username) const override;
+	[[nodiscard]] std::optional<zeep::http::user_details> load_user(const std::string &username) const override;
+	[[nodiscard]] std::optional<zeep::http::user_details> load_user_by_id_token(
+		const zeep::el::object &id_token_claims, const std::string &issuer) const override;
 	[[nodiscard]] bool user_is_valid(const std::string &username) const override;
 
 	// create a new user
