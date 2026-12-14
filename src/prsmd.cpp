@@ -36,12 +36,14 @@
 #include <iostream>
 #include <iterator>
 #include <pqxx/pqxx>
+#include <stdexcept>
 #include <system_error>
 #include <utility>
 
 // import mcfp;
 #include <mcfp/mcfp.hpp>
 // import zeep;
+#include <zeep/http/openid-controller.hpp>
 #include <zeep/logger.hpp>
 #include <zeep/zeep.hpp>
 
@@ -1082,7 +1084,7 @@ void print_what(const std::exception &e)
 int main(int argc, char *const argv[])
 {
 	int result = 0;
-
+	
 	try
 	{
 		using namespace std::literals;
@@ -1130,7 +1132,8 @@ int main(int argc, char *const argv[])
 				mcfp::make_option<std::string>("prefix", "The prefix for the local url"),
 				mcfp::make_option<std::string>("issuer", "Address of the issuer"),
 				mcfp::make_option<std::string>("client-id", "client id"),
-				mcfp::make_option<std::string>("client-secret", "client secret")
+				mcfp::make_option<std::string>("client-secret", "client secret"),
+				mcfp::make_option<std::string>("client-auth-method", "client_secret_basic", "Client Authentication Method")
 			);
 
 		config.set_ignore_unknown(true);
@@ -1256,11 +1259,25 @@ Command should be either:
 
 			s->add_controller(new RootController(config.get("pdb-redo-db-dir")));
 			s->add_controller(new UserHTMLController());
+
+			using enum zeep::http::openid_client_auth_method_type;
+			zeep::http::openid_client_auth_method_type auth_method = client_secret_basic;
+			if (auto auth_method_string = config.get_optional<std::string>("ls-ri.client-auth-method"))
+			{
+				if (auth_method_string == "client_secret_post")
+					auth_method = client_secret_post;
+				else if (auth_method_string == "client_secret_jwt")
+					auth_method = client_secret_jwt;
+				else if (auth_method_string != "client_secret_basic")
+					throw std::invalid_argument("Unsupported Client Authentication Method");
+			}
+
 			s->add_controller(new OpenIDConnectController(
 				config.get("ls-ri.prefix"),
 				config.get("ls-ri.issuer"),
 				config.get("ls-ri.client-id"),
 				config.get("ls-ri.client-secret"),
+				auth_method,
 				(s->get_context() / config.get("ls-ri.prefix") / "login")
 			));
 			s->add_controller(new AdminController());

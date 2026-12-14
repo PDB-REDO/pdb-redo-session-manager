@@ -1074,10 +1074,11 @@ zeep::http::reply UserHTMLController::requestToken(const zeep::http::scope &scop
 
 OpenIDConnectController::OpenIDConnectController(const std::string &prefix_path,
 		zeep::uri issuer, std::string client_id, std::string client_secret,
+		zeep::http::openid_client_auth_method_type auth_method,
 		zeep::uri redirect_uri)
 	: zeep::http::openid_controller(prefix_path, std::move(issuer),
-		std::move(client_id), std::move(client_secret), std::move(redirect_uri),
-		"openid profile email")
+		std::move(client_id), std::move(client_secret),
+		auth_method, std::move(redirect_uri), "openid profile email")
 {
 
 }
