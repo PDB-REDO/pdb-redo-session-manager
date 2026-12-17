@@ -1188,7 +1188,7 @@ OpenIDConnectController::OpenIDConnectController(const std::string &prefix_path,
 		zeep::uri redirect_uri)
 	: zeep::http::openid_controller(prefix_path, std::move(issuer),
 		std::move(client_id), std::move(client_secret),
-		auth_method, std::move(redirect_uri), "openid profile email")
+		auth_method, std::move(redirect_uri), "openid profile email organization_name")
 {
 	map_get_request("couple", &OpenIDConnectController::handle_get_couple, "iss", "sub", "username");
 	map_post_request("couple", &OpenIDConnectController::handle_post_couple, "iss", "sub", "username", "password");

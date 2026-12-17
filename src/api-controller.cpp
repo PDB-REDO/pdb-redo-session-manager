@@ -32,6 +32,7 @@
 
 // import zeep;
 #include <zeep/crypto.hpp>
+#include <zeep/http/status.hpp>
 #include <zeep/zeep.hpp>
 
 namespace fs = std::filesystem;
@@ -316,7 +317,7 @@ APIRESTController_v1::APIRESTController_v1()
 void APIRESTController_v1::checkTokenID(uint64_t tokenID)
 {
 	if (tokenID != s_token_id)
-		throw std::system_error(zeep::http::status_type::forbidden);
+		throw zeep::http::http_status_exception(zeep::http::status_type::forbidden);
 }
 
 // CRUD routines
