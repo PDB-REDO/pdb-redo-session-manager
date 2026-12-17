@@ -1225,6 +1225,7 @@ Command should be either:
 
 			sc->add_rule("/{change-password,update-info,token,delete,ccp4-token-request}", { "USER" });
 
+			sc->add_rule("/api/**", {}, false);
 			sc->add_rule("/**", {});
 
 			sc->register_password_encoder<PasswordEncoder>();
