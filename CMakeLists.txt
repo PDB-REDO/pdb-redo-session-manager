@@ -163,7 +163,7 @@ target_link_libraries(prsmd mailio::mailio zeep::zeep LibArchive::LibArchive mcf
 install(TARGETS prsmd DESTINATION ${CMAKE_INSTALL_SBINDIR})
 
 set(PRSMD_EXE "${CMAKE_INSTALL_FULL_SBINDIR}/prsmd")
-set(PRSMD_PID "/var/run/prsmd")
+set(PRSMD_PID "/var/run/prsmd/prsmd.pid")
 
 configure_file(prsmd.service.in ${CMAKE_CURRENT_BINARY_DIR}/prsmd.service @ONLY)
 
